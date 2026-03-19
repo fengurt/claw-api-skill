@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>OpenClaw Remote Control</title>
+  <style>
+    :root {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --accent: #58a6ff;
+      --accent-hover: #79c0ff;
+      --text: #c9d1d9;
+      --text-dim: #8b949e;
+      --green: #3fb950;
+      --red: #f85149;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      padding: 2rem;
+      min-height: 100vh;
+    }
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      margin-bottom: .25rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+    h1 .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--red);
+      display: inline-block;
+      transition: background .3s;
+    }
+    h1 .dot.ok { background: var(--green); }
+    .subtitle { color: var(--text-dim); font-size: .85rem; margin-bottom: 1.5rem; }
+
+    /* Connection bar */
+    .conn-bar {
+      display: flex; gap: .5rem; margin-bottom: 1.5rem; align-items: center;
+    }
+    .conn-bar input {
+      flex: 1; padding: .5rem .75rem;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); font-size: .9rem;
+      font-family: var(--font-mono);
+    }
+    .conn-bar input:focus { outline: none; border-color: var(--accent); }
+    .conn-bar button {
+      padding: .5rem 1rem; border: none; border-radius: 6px;
+      background: var(--accent); color: #000; font-weight: 600;
+      cursor: pointer; font-size: .85rem; white-space: nowrap;
+    }
+    .conn-bar button:hover { background: var(--accent-hover); }
+
+    /* Chat container */
+    .chat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 50vh;
+      overflow-y: auto;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+    }
+    .msg { max-width: 80%; padding: .6rem .9rem; border-radius: 8px; font-size: .9rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .msg.user { align-self: flex-end; background: #1f6feb33; border: 1px solid #1f6feb55; }
+    .msg.agent { align-self: flex-start; background: #21262d; border: 1px solid var(--border); }
+    .msg.error { align-self: center; background: #f8514922; border: 1px solid #f8514955; color: var(--red); font-size: .8rem; }
+    .msg .label { font-size: .7rem; color: var(--text-dim); margin-bottom: .25rem; }
+
+    /* Input area */
+    .input-area { display: flex; gap: .5rem; }
+    .input-area textarea {
+      flex: 1; resize: none; padding: .6rem .75rem;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); font-size: .9rem;
+      font-family: var(--font-sans); min-height: 44px; max-height: 120px;
+    }
+    .input-area textarea:focus { outline: none; border-color: var(--accent); }
+    .input-area button {
+      padding: .6rem 1.2rem; border: none; border-radius: 6px;
+      background: var(--accent); color: #000; font-weight: 600;
+      cursor: pointer; font-size: .9rem;
+    }
+    .input-area button:hover { background: var(--accent-hover); }
+    .input-area button:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Quick-action bar */
+    .quick-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .75rem; }
+    .quick-actions button {
+      padding: .35rem .7rem; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--surface); color: var(--text-dim); font-size: .78rem;
+      cursor: pointer; transition: border-color .2s, color .2s;
+    }
+    .quick-actions button:hover { border-color: var(--accent); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1><span class="dot" id="statusDot"></span> OpenClaw Remote Control</h1>
+  <p class="subtitle">Send tasks to your OpenClaw agent via the Webhook API</p>
+
+  <div class="conn-bar">
+    <input id="baseUrl" type="text" value="http://localhost:8765" placeholder="Webhook API base URL"/>
+    <button onclick="checkHealth()">Test Connection</button>
+  </div>
+
+  <div class="quick-actions">
+    <button onclick="quickSend('status update')">Status</button>
+    <button onclick="quickSend('list files in ~/Desktop')">List Desktop</button>
+    <button onclick="quickSend('summarize my inbox')">Summarize Inbox</button>
+    <button onclick="quickSend('what time is it?')">Time</button>
+  </div>
+
+  <div class="chat" id="chat"></div>
+
+  <div class="input-area">
+    <textarea id="msgInput" placeholder="Type a task for OpenClaw..." rows="1"
+              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}"></textarea>
+    <button id="sendBtn" onclick="sendMessage()">Send</button>
+  </div>
+
+  <script>
+    const chat = document.getElementById('chat');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const baseUrlInput = document.getElementById('baseUrl');
+    const statusDot = document.getElementById('statusDot');
+
+    function getBase() { return baseUrlInput.value.replace(/\/+$/, ''); }
+
+    function addMsg(text, cls) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + cls;
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = cls === 'user' ? 'You' : cls === 'agent' ? 'Agent' : '';
+      div.appendChild(label);
+      div.appendChild(document.createTextNode(text));
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(getBase() + '/health');
+        if (res.ok) { statusDot.classList.add('ok'); }
+        else { statusDot.classList.remove('ok'); addMsg('Server returned ' + res.status, 'error'); }
+      } catch (e) {
+        statusDot.classList.remove('ok');
+        addMsg('Cannot reach server: ' + e.message, 'error');
+      }
+    }
+
+    async function sendMessage() {
+      const text = msgInput.value.trim();
+      if (!text) return;
+      msgInput.value = '';
+      addMsg(text, 'user');
+      sendBtn.disabled = true;
+      try {
+        const res = await fetch(getBase() + '/api/task/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          addMsg(data.text || '(empty reply)', 'agent');
+        } else {
+          addMsg(data.error || 'Unknown error', 'error');
+        }
+      } catch (e) {
+        addMsg('Request failed: ' + e.message, 'error');
+      }
+      sendBtn.disabled = false;
+      msgInput.focus();
+    }
+
+    function quickSend(text) { msgInput.value = text; sendMessage(); }
+
+    // Auto-check health on load
+    checkHealth();
+  </script>
+</body>
+</html>

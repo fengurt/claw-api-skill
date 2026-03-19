@@ -1,0 +1,12 @@
+{
+  "name": "Webhook API",
+  "tagline": "Control OpenClaw remotely via HTTP API—build web dashboards and integrate with any app.",
+  "description": "Exposes a local FastAPI HTTP server that bridges REST requests to the OpenClaw Gateway. Send structured POST requests to execute tasks or invoke skills—no need to convert everything to natural-language chat. Ideal for remote control panels, web dashboards, automation scripts, and integrating OpenClaw with external tools. Includes a ready-to-use HTML control page.",
+  "category": "productivity",
+  "tags": ["webhook", "api", "remote-control", "automation", "http", "fastapi"],
+  "version": "1.0.0",
+  "license": "MIT",
+  "pricing": "free",
+  "support_url": "https://github.com/fengurt/claw-api-skill/issues",
+  "homepage": "https://github.com/fengurt/claw-api-skill"
+}
